@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Schach Tausch-Profi</title>
+    <style>
+        :root {
+            --give-color: #ffcccc; /* Sanftes Rot */
+            --take-color: #ccffcc; /* Sanftes Grün */
+            --dark-gray: #7f7f7f;
+        }
+
+        body {
+            font-family: 'Arial Black', sans-serif;
+            background-color: #222;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 10px;
+            touch-action: manipulation;
+        }
+
+        .container {
+            width: 95vw;
+            max-width: 500px;
+            background: #333;
+            border-radius: 20px;
+            padding: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+            text-align: center;
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-between;
+            font-size: 1.2rem;
+            margin-bottom: 10px;
+            color: #f1c40f;
+        }
+
+        /* Die Tausch-Zone */
+        .trade-zone {
+            display: grid;
+            grid-template-columns: 1fr 60px 1fr;
+            background: var(--dark-gray);
+            border-radius: 15px;
+            overflow: hidden;
+            border: 4px solid #000;
+            margin-bottom: 20px;
+        }
+
+        .side {
+            padding: 20px 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 180px;
+        }
+
+        .give { background-color: var(--give-color); color: #c0392b; }
+        .take { background-color: var(--take-color); color: #27ae60; }
+
+        .label { font-size: 0.8rem; margin-bottom: 10px; text-transform: uppercase; font-weight: bold; }
+
+        .piece-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 5px;
+        }
+
+        .piece-container img {
+            width: 70px;
+            height: 70px;
+            filter: drop-shadow(2px 2px 4px rgba(0,0,0,0.4));
+        }
+
+        .symbol { font-size: 2rem; font-weight: bold; margin-bottom: 5px; }
+
+        .vs-center {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #444;
+            font-size: 3.5rem;
+            color: #fff;
+            border-left: 2px solid #000;
+            border-right: 2px solid #000;
+        }
+
+        /* Entscheidungsknöpfe */
+        .btn-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 10px;
+        }
+
+        .btn {
+            border: none;
+            border-radius: 12px;
+            padding: 20px 5px;
+            font-size: 1rem;
+            font-weight: bold;
+            color: white;
+            cursor: pointer;
+            transition: 0.1s;
+        }
+
+        .btn:active { transform: scale(0.9); }
+        .btn-bad { background: #e74c3c; }
+        .btn-equal { background: #95a5a6; }
+        .btn-good { background: #2ecc71; }
+
+        #msg { margin-top: 15px; font-size: 1.5rem; height: 35px; }
+
+        .start-btn {
+            background: #f1c40f;
+            color: #000;
+            width: 100%;
+            padding: 20px;
+            margin-top: 10px;
+            font-size: 1.5rem;
+            border-radius: 12px;
+            border: none;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="stats">
+        <span>Zeit: <span id="timer">60</span>s</span>
+        <span>Score: <span id="score">0</span></span>
+    </div>
+
+    <div class="trade-zone">
+        <div class="side give">
+            <div class="label">Du gibst</div>
+            <div class="symbol">−</div>
+            <div id="give-pieces" class="piece-container"></div>
+        </div>
+        
+        <div class="vs-center" id="q-mark">?</div>
+        
+        <div class="side take">
+            <div class="label">Du nimmst</div>
+            <div class="symbol">+</div>
+            <div id="take-pieces" class="piece-container"></div>
+        </div>
+    </div>
+
+    <div id="msg">Bereit?</div>
+
+    <div class="btn-grid" id="controls">
+        <button class="btn btn-bad" onclick="makeChoice('bad')">SCHLECHT</button>
+        <button class="btn btn-equal" onclick="makeChoice('equal')">GLEICH</button>
+        <button class="btn btn-good" onclick="makeChoice('good')">GUT</button>
+    </div>
+
+    <button class="start-btn" id="start-btn" onclick="startGame()">SPIEL STARTEN</button>
+</div>
+
+<script>
+    const pieces = [
+        { name: 'P', val: 1, img: 'https://upload.wikimedia.org/wikipedia/commons/4/45/Chess_plt45.svg' },
+        { name: 'N', val: 3, img: 'https://upload.wikimedia.org/wikipedia/commons/7/70/Chess_nlt45.svg' },
+        { name: 'B', val: 3, img: 'https://upload.wikimedia.org/wikipedia/commons/b/b1/Chess_blt45.svg' },
+        { name: 'R', val: 5, img: 'https://upload.wikimedia.org/wikipedia/commons/7/72/Chess_rlt45.svg' },
+        { name: 'Q', val: 9, img: 'https://upload.wikimedia.org/wikipedia/commons/1/15/Chess_qlt45.svg' }
+    ];
+
+    let score = 0;
+    let timeLeft = 60;
+    let gameActive = false;
+    let timerInterval;
+    let currentGive = 0;
+    let currentTake = 0;
+
+    function startGame() {
+        score = 0;
+        timeLeft = 60;
+        gameActive = true;
+        document.getElementById('score').textContent = score;
+        document.getElementById('start-btn').style.display = 'none';
+        nextTask();
+        
+        timerInterval = setInterval(() => {
+            timeLeft--;
+            document.getElementById('timer').textContent = timeLeft;
+            if(timeLeft <= 0) endGame();
+        }, 1000);
+    }
+
+    function nextTask() {
+        const give = generateGroup();
+        const take = generateGroup();
+        
+        currentGive = give.total;
+        currentTake = take.total;
+
+        renderGroup('give-pieces', give.items);
+        renderGroup('take-pieces', take.items);
+        
+        document.getElementById('q-mark').textContent = "?";
+        document.getElementById('q-mark').style.color = "white";
+        document.getElementById('msg').textContent = "Guter Tausch?";
+        document.getElementById('msg').style.color = "white";
+    }
+
+    function generateGroup() {
+        let items = [];
+        let total = 0;
+        // Schwierigkeit steigert sich
+        let count = (score < 5) ? 1 : (score < 15 ? 2 : 2);
+        if (score >= 15 && Math.random() > 0.5) count = 3;
+
+        for(let i=0; i<count; i++) {
+            let p = pieces[Math.floor(Math.random() * pieces.length)];
+            items.push(p);
+            total += p.val;
+        }
+        return { items, total };
+    }
+
+    function renderGroup(id, items) {
+        const container = document.getElementById(id);
+        container.innerHTML = '';
+        items.forEach(item => {
+            const img = document.createElement('img');
+            img.src = item.img;
+            container.appendChild(img);
+        });
+    }
+
+    function makeChoice(choice) {
+        if(!gameActive) return;
+
+        let correctAns = "equal";
+        if (currentTake > currentGive) correctAns = "good";
+        if (currentTake < currentGive) correctAns = "bad";
+
+        const q = document.getElementById('q-mark');
+        const msg = document.getElementById('msg');
+
+        if(choice === correctAns) {
+            score++;
+            document.getElementById('score').textContent = score;
+            q.textContent = "✔";
+            q.style.color = "#2ecc71";
+            msg.textContent = "RICHTIG!";
+        } else {
+            q.textContent = "✘";
+            q.style.color = "#e74c3c";
+            msg.textContent = `FALSCH! (${currentGive} vs ${currentTake})`;
+        }
+
+        gameActive = false;
+        setTimeout(() => {
+            if(timeLeft > 0) {
+                gameActive = true;
+                nextTask();
+            }
+        }, 800);
+    }
+
+    function endGame() {
+        gameActive = false;
+        clearInterval(timerInterval);
+        document.getElementById('msg').textContent = "ZEIT ABGELAUFEN!";
+        document.getElementById('start-btn').style.display = 'block';
+        document.getElementById('start-btn').textContent = "NOCHMAL SPIELEN";
+    }
+</script>
+</body>
+</html>
